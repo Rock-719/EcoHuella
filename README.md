@@ -26,7 +26,7 @@ El propósito del proyecto es aplicar prácticas de ingeniería de software (lev
 | RF09 | Recomendaciones de la categoría con mayor contribución porcentual (catálogo en BD, máximo 2 sugerencias por cálculo). |
 | RF10 | Historial de cálculos con fecha, emisiones y porcentajes; detalle de cada cálculo con sus registros y comparación entre dos cálculos. |
 | RF11 | Administración de factores de emisión (listar, crear y modificar) restringida al rol administrador. |
-| Base de datos | MySQL 8 con **8 tablas** (`usuarios`, `sesiones`, `factores_emision`, `calculos_huella`, tres `registro_*` y `recomendaciones`), migración automática del esquema al arrancar y datos semilla (factores, recomendaciones y administrador con su contraseña inicial). |
+| Base de datos | PostgreSQL 15+ / **Supabase** con **8 tablas** (`usuarios`, `sesiones`, `factores_emision`, `calculos_huella`, tres `registro_*` y `recomendaciones`), esquema definido en `database/schema.sql` (única fuente de verdad) y datos semilla (factores, recomendaciones y administrador con su contraseña guardada como hash scrypt). |
 | Calidad | 28 pruebas unitarias (`npm test`) y una prueba de humo de la API completa con **51 verificaciones** (`npm run smoke`). |
 | Interfaz | Sitio **multipágina responsivo** con **Bootstrap 5** + hoja de estilos local `styles.css` (paleta esmeralda) y **tema claro/oscuro** conmutable (`js/tema.js`): pantalla de inicio (`index.html`), acceso (`login.html`) y aplicación (`app.html`) con tres pestañas: **Calculadora**, **Historial** y **Administración** (esta última solo visible para administradores). |
 
@@ -70,21 +70,21 @@ Arquitectura **cliente-servidor en tres capas** con frontend estático servido p
 │  └──────────────────────┘   └──────────┬───────────┘                   │
 │                                        │                               │
 │  ┌─────────────────────────────────────▼─────────────────────────────┐ │
-│  │ Repositorio / DAO — src/db.js (pool mysql2, ensureSchema,         │ │
+│  │ Repositorio / DAO — src/db.js (pool pg, ensureSchema,            │ │
 │  │ cargarFactores, transacciones) + src/seeds.js (datos semilla)     │ │
 │  └─────────────────────────────────────┬─────────────────────────────┘ │
 │  Middlewares: obtenerSesion · requiereSesion (401) ·                   │
 │               requiereAdministrador (401/403 en RF11)                  │
 └────────────────────────────────────────┼───────────────────────────────┘
-                                         │  TCP 3306 (mysql2)
+                                         │  TCP 5432 + TLS (pg)
                                          ▼
                      ┌───────────────────────────────────────┐
-                     │  MySQL 8 — ecohuella_db               │
+                     │  PostgreSQL / Supabase — public       │
                      │  usuarios · factores_emision ·        │
                      │  calculos_huella · registro_energia · │
                      │  registro_transporte ·                │
                      │  registro_alimentacion ·              │
-                     │  recomendaciones                      │
+                     │  recomendaciones · sesiones            │
                      └───────────────────────────────────────┘
 ```
 
@@ -98,7 +98,7 @@ flowchart TB
     API --> VAL["Capa de validaciones<br/>src/validaciones.js"]
     API --> MOT["Motor de cálculo<br/>src/motor.js"]
     API --> DBP["Repositorio/DAO<br/>src/db.js + src/seeds.js"]
-    DBP -->|TCP 3306| DB[("MySQL 8 — ecohuella_db<br/>8 tablas")]
+    DBP -->|TCP 5432 + TLS| DB[("PostgreSQL / Supabase — esquema public<br/>8 tablas")]
     MOT -.lee factores vigentes.-> DBP
     AUTH -.lee y crea.-> DBP
 ```
@@ -134,10 +134,10 @@ EcoHuella/
 │   ├── motor.js               Motor de cálculo (fórmulas, constantes, RN06–RN08, RN11, RN15)
 │   ├── validaciones.js        Reglas de validación de entrada (RN01–RN05, RN09)
 │   ├── auth.js                Hash scrypt de contraseñas, token de sesión y expiración (7 días)
-│   ├── db.js                  Pool MySQL, migración automática (ensureSchema), cargarFactores
+│   ├── db.js                  Pool PostgreSQL (pg), ensureSchema, cargarFactores
 │   └── seeds.js               Datos semilla: factores de emisión y recomendaciones
 ├── database/
-│   └── schema.sql             DDL de referencia: 8 tablas + INSERT de datos semilla
+│   └── schema.sql             Esquema PostgreSQL: 8 tablas + INSERT de datos semilla
 ├── test/
 │   ├── motor.test.js          21 pruebas unitarias (motor y validaciones)
 │   └── auth.test.js           7 pruebas unitarias (contraseñas y sesiones)
@@ -173,7 +173,7 @@ EcoHuella/
 |-----------|----------------------------|
 | Node.js   | 18 o superior (usa `fetch` global y el runner `node --test`) |
 | npm       | incluido con Node.js |
-| MySQL     | 8.x (compatible con MySQL 5.7+ y MariaDB 10.3+) |
+| PostgreSQL| 15 o superior en local, o un proyecto gratuito en [Supabase](https://supabase.com) |
 | Navegador | Chrome/Edge/Firefox recientes (Bootstrap y Chart.js se cargan por CDN; `styles.css` es local) |
 | Opcional  | VS Code + extensión **PlantUML** para ver los diagramas |
 
@@ -181,30 +181,44 @@ EcoHuella/
 
 ## 5. Instalación y uso
 
+### Opción A — Supabase (recomendada para desplegar en la web)
+
 ```bash
-# 1. Instalar dependencias (express, cors, mysql2)
+# 1. Instalar dependencias (express, cors, pg, helmet, dotenv)
 npm install
 
-# 2. (Opcional) crear el esquema manualmente.
-#    NO es obligatorio: ensureSchema() lo crea automáticamente al arrancar.
-mysql -u root -p < database/schema.sql
+# 2. Crear el proyecto en https://supabase.com y pegar database/schema.sql
+#    en Dashboard -> SQL Editor -> New query -> Run
+#    (crea las 8 tablas, los catálogos y el administrador)
 
-# 3. Arrancar el servidor (migra el esquema, siembra datos y escucha en :3000)
+# 3. Configurar la conexión
+Copy-Item .env.example .env
+#    Editar .env con DB_HOST / DB_PASSWORD de "Connect settings" de Supabase
+
+# 4. Arrancar el servidor
 npm start
-
-# 4. Abrir la aplicación
-#    http://localhost:3000
 ```
+
+### Opción B — PostgreSQL local
+
+```bash
+npm install
+npm start     # ensureSchema() aplica database/schema.sql si faltan las tablas
+# http://localhost:3000
+```
+
+> `ensureSchema()` es idempotente: si las tablas ya existen no vuelve a crear nada.
 
 ### La base de datos no viaja con el repositorio
 
-El repositorio contiene **solo código**: `database/schema.sql` (el DDL de las 8 tablas + datos semilla) y `src/seeds.js`. Los datos reales viven en el servidor MySQL de cada equipo y **no se suben a GitHub**.
+El repositorio contiene **solo código**: `database/schema.sql` (el DDL de las 8 tablas + datos semilla) y `src/seeds.js`. Los datos reales viven en el servidor PostgreSQL de cada equipo (o en Supabase) y **no se suben a GitHub**.
 
-Por eso en cualquier máquina basta con lo anterior: al arrancar, `ensureSchema()` (en `src/db.js`) crea la base de datos, sus tablas, las columnas que falten, los factores de emisión, las recomendaciones y el usuario administrador. No hace falta exportar ni importar nada. Si prefieres crearla a mano, el paso 2 es opcional:
+`database/schema.sql` es la **única fuente de verdad** del esquema y funciona en dos escenarios:
 
-```bash
-mysql -u root -p < database/schema.sql
-```
+1. **Pegado en Supabase** — SQL Editor → *New query* → pegar → *Run*.
+2. **Automático en local** — al arrancar, `ensureSchema()` (en `src/db.js`) detecta que `usuarios` no existe y ejecuta el mismo archivo. Después siembra catálogos y administrador.
+
+No hace falta exportar ni importar nada: los factores de emisión, las recomendaciones y el administrador se crean desde el propio script.
 
 ### Comandos de verificación
 
@@ -215,16 +229,16 @@ npm run limpiar   # Limpieza de la BD conservando al administrador (simulación 
 ```
 
 - `npm test` ejecuta `node --test "test/**/*.test.js"` y **no necesita base de datos**.
-- `npm run smoke` ejecuta `node scripts/smoke.js` contra `http://localhost:3000` (variable `BASE_URL`) y **sí requiere MySQL y el servidor activos**. Termina con código de salida `1` si alguna verificación falla.
-- `npm run limpiar` ejecuta `node scripts/limpiar-bd.js` (requiere MySQL). Por defecto es una **simulación** que muestra los recuentos y el plan; con `npm run limpiar -- --confirmar` elimina los datos de los usuarios de prueba conservando **al administrador, sus cálculos y los catálogos** (`factores_emision`, `recomendaciones`). Solo ejecuta sentencias `DELETE`: tablas, columnas y relaciones quedan intactas (se comprueba con `information_schema`). Con `--incluir-catalogo` se vacían también los catálogos, que `ensureSchema()` vuelve a sembrar al reiniciar.
+- `npm run smoke` ejecuta `node scripts/smoke.js` contra `http://localhost:3000` (variable `BASE_URL`) y **sí requiere PostgreSQL y el servidor activos**. Termina con código de salida `1` si alguna verificación falla.
+- `npm run limpiar` ejecuta `node scripts/limpiar-bd.js` (requiere PostgreSQL). Por defecto es una **simulación** que muestra los recuentos y el plan; con `npm run limpiar -- --confirmar` elimina los datos de los usuarios de prueba conservando **al administrador, sus cálculos y los catálogos** (`factores_emision`, `recomendaciones`). Solo ejecuta sentencias `DELETE`: tablas, columnas y relaciones quedan intactas (se comprueba con `information_schema`). Con `--incluir-catalogo` se vacían también los catálogos, que `ensureSchema()` vuelve a sembrar al reiniciar.
 
 ### Credenciales del administrador
 
 | Dato | Valor |
 |------|-------|
 | Correo | **`admin@ecohuella.local`** |
-| Contraseña | **`admin123`** por defecto (cambiable con la variable de entorno `ADMIN_PASSWORD`; longitud mínima 6 caracteres) |
-| Rol | `admin` (fila creada y «hasheada» automáticamente por `ensureSchema()` en `src/db.js`) |
+| Contraseña | La que se definió al crear el despliegue. En `database/schema.sql` la fila se siembra con su **hash scrypt** (`scrypt:<sal>:<hash>`), por lo que **la contraseña en claro no aparece en ningún archivo del repositorio** |
+| Rol | `admin` (fila sembrada por `database/schema.sql`; si quedara sin contraseña, `ensureSchema()` la asigna desde `ADMIN_PASSWORD`) |
 | Uso en API | Tras `POST /api/auth/login` se recibe un **token** que debe enviarse en la cabecera **`x-sesion: <token>`** (o `Authorization: Bearer <token>`). Las rutas de factores exigen además el rol `admin` mediante `requiereAdministrador` (401 sin sesión, 403 sin rol). |
 
 Al iniciar sesión con ese correo, la pestaña **⚙️ Administración** se hace visible y se habilita `POST /api/factores` y `PUT /api/factores/:id`. Las contraseñas se guardan con hash **scrypt** (`src/auth.js`, formato `scrypt:<sal>:<hash>`); nunca se almacenan ni se devuelven en claro.
@@ -237,13 +251,16 @@ Todas tienen valor por defecto, por lo que la aplicación arranca sin configurar
 
 | Variable | Descripción | Valor por defecto |
 |----------|-------------|-------------------|
-| `DB_HOST` | Host del servidor MySQL | `localhost` |
-| `DB_USER` | Usuario de MySQL | `ecouser` |
-| `DB_PASSWORD` | Contraseña de MySQL | `1234` |
-| `DB_NAME` | Nombre de la base de datos | `ecohuella_db` |
+| `DB_HOST` | Host del servidor PostgreSQL. En Supabase: `db.<project-ref>.supabase.co` | `localhost` |
+| `DB_PORT` | Puerto del servidor PostgreSQL | `5432` |
+| `DB_USER` | Usuario de PostgreSQL | `postgres` |
+| `DB_PASSWORD` | Contraseña de PostgreSQL | `postgres` |
+| `DB_NAME` | Nombre de la base de datos | `postgres` |
+| `DB_SSL` | `disable` / `require` / `verify` (por defecto: sin TLS en local, TLS verificado en host remoto) | *(según host)* |
+| `DB_POOL_MAX` | Tamaño máximo del pool de conexiones | `10` |
 | `PORT` | Puerto HTTP del servidor Express | `3000` |
-| `NODE_ENV` | Entorno de ejecución (`production` exige cambiar `ADMIN_PASSWORD`) | *(sin definir)* |
-| `ADMIN_PASSWORD` | Contraseña inicial del administrador (si aún no tiene hash) | `admin123` |
+| `NODE_ENV` | Entorno de ejecución (`production` exige cambiar `ADMIN_PASSWORD` si el admin no tiene hash) | *(sin definir)* |
+| `ADMIN_PASSWORD` | Contraseña inicial del administrador **solo si no tiene hash** | `admin123` |
 | `BASE_URL` (solo smoke) | URL base para `scripts/smoke.js` | `http://localhost:3000` |
 
 ### Opción A — Archivo `.env` (recomendada)
@@ -261,7 +278,7 @@ El archivo `.env` está en `.gitignore`: **nunca se sube a GitHub**. Lo que sí 
 ### Opción B — Variables de entorno en la sesión
 
 ```powershell
-$env:DB_HOST="localhost"; $env:DB_USER="ecouser"; $env:DB_PASSWORD="1234"; $env:DB_NAME="ecohuella_db"; $env:PORT="3000"
+$env:DB_HOST="db.xxxxxxxxxxxxxxxx.supabase.co"; $env:DB_USER="postgres"; $env:DB_PASSWORD="tu_password"; $env:DB_NAME="postgres"; $env:PORT="3000"
 npm start
 ```
 
@@ -418,7 +435,7 @@ Runner nativo de Node (`node --test`), **sin base de datos**. Cobertura:
 
 ### `npm run smoke` — prueba de humo de la API (`scripts/smoke.js`, 51 verificaciones)
 
-Requiere el servidor y MySQL corriendo. Ejecuta el flujo completo:
+Requiere el servidor y PostgreSQL corriendo. Ejecuta el flujo completo:
 
 1. **Registro** → `POST /api/auth/registro`: sin contraseña ⇒ **400**, contraseña < 6 caracteres ⇒ **400**, registro correcto ⇒ **201** con `token` (64 caracteres) y usuario con rol `usuario` (sin `password_hash`), correo duplicado ⇒ **409**.
 2. **Inicio de sesión** → `POST /api/auth/login`: contraseña incorrecta ⇒ **401**, correcta ⇒ **200** con un token nuevo.

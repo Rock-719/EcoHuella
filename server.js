@@ -4,7 +4,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
 
-const { pool, ensureSchema, cargarFactores } = require("./src/db");
+const { pool, query, ensureSchema, cargarFactores } = require("./src/db");
 const motor = require("./src/motor");
 const {
   validarEntrada,
@@ -123,11 +123,11 @@ async function obtenerSesion(req, res, next) {
   const token = tokenDeSolicitud(req);
   if (token) {
     try {
-      const [filas] = await pool.query(
+      const filas = await query(
         `SELECT u.id, u.nombre, u.correo, u.rol
            FROM sesiones s
            JOIN usuarios u ON u.id = s.usuario_id
-          WHERE s.token = ? AND s.expira_en > NOW()`,
+          WHERE s.token = $1 AND s.expira_en > now()`,
         [token],
       );
       if (filas.length > 0) {
@@ -204,12 +204,12 @@ app.use("/api/usuarios", limiteRegistro);
 /** Crea una sesión y devuelve el token (expira en 7 días). */
 async function iniciarSesion(usuarioId) {
   const token = generarToken();
-  await pool.query(
-    "DELETE FROM sesiones WHERE usuario_id = ? AND expira_en < NOW()",
+  await query(
+    "DELETE FROM sesiones WHERE usuario_id = $1 AND expira_en < now()",
     [usuarioId],
   );
-  await pool.query(
-    "INSERT INTO sesiones (usuario_id, token, expira_en) VALUES (?, ?, ?)",
+  await query(
+    "INSERT INTO sesiones (usuario_id, token, expira_en) VALUES ($1, $2, $3)",
     [usuarioId, token, fechaExpiracion()],
   );
   return token;
@@ -275,8 +275,8 @@ async function registrarUsuario(req, res) {
 
   try {
     const correoNormalizado = String(correo).trim().toLowerCase();
-    const [existe] = await pool.query(
-      "SELECT id FROM usuarios WHERE correo = ?",
+    const existe = await query(
+      "SELECT id FROM usuarios WHERE correo = $1",
       [correoNormalizado],
     );
     if (existe.length > 0) {
@@ -291,13 +291,13 @@ async function registrarUsuario(req, res) {
         ? String(nombre).trim().slice(0, 100)
         : "Usuario Eco";
 
-    const [resultado] = await pool.query(
-      "INSERT INTO usuarios (nombre, correo, password_hash) VALUES (?, ?, ?)",
+    const resultado = await query(
+      "INSERT INTO usuarios (nombre, correo, password_hash) VALUES ($1, $2, $3) RETURNING id",
       [nombreFinal, correoNormalizado, await hashPassword(password)],
     );
 
     const usuario = {
-      id: resultado.insertId,
+      id: resultado[0].id,
       nombre: nombreFinal,
       correo: correoNormalizado,
       rol: "usuario",
@@ -331,8 +331,8 @@ app.post("/api/auth/login", async (req, res) => {
 
   try {
     const correoNormalizado = String(correo).trim().toLowerCase();
-    const [filas] = await pool.query(
-      "SELECT * FROM usuarios WHERE correo = ?",
+    const filas = await query(
+      "SELECT * FROM usuarios WHERE correo = $1",
       [correoNormalizado],
     );
 
@@ -361,7 +361,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.post("/api/auth/salir", async (req, res) => {
   const token = tokenDeSolicitud(req);
-  if (token) await pool.query("DELETE FROM sesiones WHERE token = ?", [token]);
+  if (token) await query("DELETE FROM sesiones WHERE token = $1", [token]);
   res.json({ mensaje: "Sesión cerrada correctamente." });
 });
 
@@ -386,20 +386,21 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
     const huella = motor.calcularHuella(cuerpo, factores);
 
     // 3. Recomendaciones de la categoría con mayor impacto (RN11 / RF09)
-    const [recomendaciones] = await pool.query(
+    const recomendaciones = await query(
       "SELECT categoria, descripcion FROM recomendaciones",
     );
     const sugerencias = motor.recomendar(huella.por_categoria, recomendaciones);
 
     // 4. Persistencia en transacción (RN12)
-    const conexion = await pool.getConnection();
+    const conexion = await pool.connect();
     try {
-      await conexion.beginTransaction();
+      await conexion.query("BEGIN");
 
-      const [resultadoCalculo] = await conexion.query(
+      const resultadoCalculo = await conexion.query(
         `INSERT INTO calculos_huella
            (usuario_id, emisiones_transporte, emisiones_energia, emisiones_alimentacion, emisiones_totales)
-         VALUES (?, ?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id`,
         [
           usuarioId,
           huella.por_categoria.Transporte,
@@ -408,7 +409,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
           huella.total_mes,
         ],
       );
-      const calculoId = resultadoCalculo.insertId;
+      const calculoId = resultadoCalculo.rows[0].id;
 
       for (let i = 0; i < huella.detalle_transporte.length; i++) {
         const t = huella.detalle_transporte[i];
@@ -417,7 +418,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
           `INSERT INTO registro_transporte
              (calculo_id, medio_transporte, distancia_km, frecuencia_semanal, tipo_combustible,
               consumo_litros_100km, consumo_kwh_100km, km_mes, factor_aplicado, fuente_factor, emisiones_co2e)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
           [
             calculoId,
             t.medio,
@@ -440,7 +441,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
 
       await conexion.query(
         `INSERT INTO registro_energia (calculo_id, consumo_kwh, factor_electricidad, emisiones_co2e)
-         VALUES (?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4)`,
         [
           calculoId,
           huella.detalle_energia.consumo_kwh,
@@ -452,7 +453,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
       await conexion.query(
         `INSERT INTO registro_alimentacion
            (calculo_id, categoria_dieta, frecuencia_semanal, factor_aplicado, multiplicador, emisiones_co2e)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4, $5, $6)`,
         [
           calculoId,
           huella.detalle_alimentacion.categoria,
@@ -463,7 +464,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
         ],
       );
 
-      await conexion.commit();
+      await conexion.query("COMMIT");
 
       // 5. Respuesta (RN08 - kg CO₂e/mes y kg CO₂e/año, RF08 - desglose y %)
       res.json({
@@ -492,7 +493,7 @@ app.post("/api/calculos", requiereSesion, async (req, res) => {
         recomendacion: sugerencias.recomendaciones[0] || null,
       });
     } catch (error) {
-      await conexion.rollback();
+      await conexion.query("ROLLBACK");
       throw error;
     } finally {
       conexion.release();
@@ -512,11 +513,11 @@ app.get("/api/calculos", requiereSesion, async (req, res) => {
   const usuarioId = req.usuario.id; // cada usuario solo consulta su propio historial
 
   try {
-    const [filas] = await pool.query(
+    const filas = await query(
       `SELECT id, usuario_id, emisiones_transporte, emisiones_energia,
               emisiones_alimentacion, emisiones_totales, fecha_calculo
          FROM calculos_huella
-        WHERE usuario_id = ?
+        WHERE usuario_id = $1
         ORDER BY fecha_calculo DESC, id DESC`,
       [usuarioId],
     );
@@ -556,8 +557,8 @@ app.get("/api/calculos", requiereSesion, async (req, res) => {
 app.get("/api/calculos/:id", requiereSesion, async (req, res) => {
   const id = req.params.id;
   try {
-    const [calculo] = await pool.query(
-      "SELECT * FROM calculos_huella WHERE id = ?",
+    const calculo = await query(
+      "SELECT * FROM calculos_huella WHERE id = $1",
       [id],
     );
     if (calculo.length === 0)
@@ -573,16 +574,16 @@ app.get("/api/calculos/:id", requiereSesion, async (req, res) => {
         .json({ error: "No tienes permiso para ver este cálculo." });
     }
 
-    const [transporte] = await pool.query(
-      "SELECT * FROM registro_transporte WHERE calculo_id = ?",
+    const transporte = await query(
+      "SELECT * FROM registro_transporte WHERE calculo_id = $1",
       [id],
     );
-    const [energia] = await pool.query(
-      "SELECT * FROM registro_energia WHERE calculo_id = ?",
+    const energia = await query(
+      "SELECT * FROM registro_energia WHERE calculo_id = $1",
       [id],
     );
-    const [alimentacion] = await pool.query(
-      "SELECT * FROM registro_alimentacion WHERE calculo_id = ?",
+    const alimentacion = await query(
+      "SELECT * FROM registro_alimentacion WHERE calculo_id = $1",
       [id],
     );
 
@@ -609,12 +610,12 @@ app.get("/api/calculos/:id", requiereSesion, async (req, res) => {
 app.get("/api/recomendaciones", async (req, res) => {
   try {
     const categoria = req.query.categoria;
-    const [filas] = categoria
-      ? await pool.query(
-          "SELECT id, categoria, descripcion FROM recomendaciones WHERE categoria = ?",
+    const filas = categoria
+      ? await query(
+          "SELECT id, categoria, descripcion FROM recomendaciones WHERE categoria = $1",
           [categoria],
         )
-      : await pool.query(
+      : await query(
           "SELECT id, categoria, descripcion FROM recomendaciones ORDER BY categoria, id",
         );
     res.json({ recomendaciones: filas });
@@ -631,7 +632,7 @@ app.get("/api/recomendaciones", async (req, res) => {
 // ---------------------------------------------------------------------------
 app.get("/api/factores", async (_req, res) => {
   try {
-    const [filas] = await pool.query(
+    const filas = await query(
       "SELECT id, clave, categoria, subcategoria, factor, unidad, descripcion, activo FROM factores_emision ORDER BY categoria, subcategoria",
     );
     res.json({ factores: filas });
@@ -664,9 +665,10 @@ app.post("/api/factores", requiereAdministrador, async (req, res) => {
   }
 
   try {
-    const [resultado] = await pool.query(
+    const resultado = await query(
       `INSERT INTO factores_emision (clave, categoria, subcategoria, factor, unidad, descripcion, activo)
-       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+       VALUES ($1, $2, $3, $4, $5, $6, 1)
+       RETURNING id`,
       [
         String(clave).toLowerCase().trim(),
         categoria,
@@ -678,11 +680,12 @@ app.post("/api/factores", requiereAdministrador, async (req, res) => {
     );
     res.json({
       success: true,
-      id: resultado.insertId,
+      id: resultado[0].id,
       mensaje: "Factor creado correctamente (RN10).",
     });
   } catch (error) {
-    if (error.code === "ER_DUP_ENTRY") {
+    // 23505 = unique_violation (PostgreSQL); 23505 sobre la restricción uq_factores_clave
+    if (error.code === "23505") {
       return res
         .status(409)
         .json({ error: "Ya existe un factor con esa clave." });
@@ -707,21 +710,25 @@ app.put("/api/factores/:id", requiereAdministrador, async (req, res) => {
   }
 
   try {
-    const [existentes] = await pool.query(
-      "SELECT id FROM factores_emision WHERE id = ?",
+    const existentes = await query(
+      "SELECT id FROM factores_emision WHERE id = $1",
       [id],
     );
     if (existentes.length === 0)
       return res.status(404).json({ error: "Factor no encontrado." });
 
+    // Los marcadores se numeran en orden de inserción: $1, $2, ...
     const campos = [];
     const valores = [];
+    let marcador = 0;
     if (factor !== undefined) {
-      campos.push("factor = ?");
+      marcador += 1;
+      campos.push(`factor = $${marcador}`);
       valores.push(valor);
     }
     if (activo !== undefined) {
-      campos.push("activo = ?");
+      marcador += 1;
+      campos.push(`activo = $${marcador}`);
       valores.push(activo ? 1 : 0);
     }
     if (campos.length === 0) {
@@ -729,10 +736,11 @@ app.put("/api/factores/:id", requiereAdministrador, async (req, res) => {
         .status(400)
         .json({ error: "No se recibieron valores para actualizar." });
     }
+    marcador += 1;
     valores.push(id);
 
-    await pool.query(
-      `UPDATE factores_emision SET ${campos.join(", ")} WHERE id = ?`,
+    await query(
+      `UPDATE factores_emision SET ${campos.join(", ")} WHERE id = $${marcador}`,
       valores,
     );
 
@@ -776,7 +784,7 @@ ensureSchema()
     app.listen(PUERTO, () => {
       console.log(`🚀 EcoHuella corriendo en http://localhost:${PUERTO}`);
       console.log(
-        `   Base de datos: ${process.env.DB_NAME || "ecohuella_db"} @ ${process.env.DB_HOST || "localhost"}`,
+        `   Base de datos: ${process.env.DB_NAME || "postgres"} @ ${process.env.DB_HOST || "localhost"}`,
       );
     });
   })

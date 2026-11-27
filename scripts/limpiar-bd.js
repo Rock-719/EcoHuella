@@ -37,40 +37,41 @@ const TABLAS = [
 
 // DELETE en orden hijo -> padre. Las relaciones son ON DELETE CASCADE, pero se
 // borra cada tabla explicitamente para poder informar de las filas eliminadas.
+// PostgreSQL: se usa la clausula USING en lugar del DELETE multi-tabla de MySQL.
 const PASOS = [
   [
     "registro_transporte",
-    "DELETE r FROM registro_transporte r INNER JOIN calculos_huella c ON c.id = r.calculo_id INNER JOIN usuarios u ON u.id = c.usuario_id WHERE u.correo <> ?",
+    "DELETE FROM registro_transporte r USING calculos_huella c, usuarios u WHERE c.id = r.calculo_id AND u.id = c.usuario_id AND u.correo <> $1",
   ],
   [
     "registro_energia",
-    "DELETE r FROM registro_energia r INNER JOIN calculos_huella c ON c.id = r.calculo_id INNER JOIN usuarios u ON u.id = c.usuario_id WHERE u.correo <> ?",
+    "DELETE FROM registro_energia r USING calculos_huella c, usuarios u WHERE c.id = r.calculo_id AND u.id = c.usuario_id AND u.correo <> $1",
   ],
   [
     "registro_alimentacion",
-    "DELETE r FROM registro_alimentacion r INNER JOIN calculos_huella c ON c.id = r.calculo_id INNER JOIN usuarios u ON u.id = c.usuario_id WHERE u.correo <> ?",
+    "DELETE FROM registro_alimentacion r USING calculos_huella c, usuarios u WHERE c.id = r.calculo_id AND u.id = c.usuario_id AND u.correo <> $1",
   ],
   [
     "calculos_huella",
-    "DELETE c FROM calculos_huella c INNER JOIN usuarios u ON u.id = c.usuario_id WHERE u.correo <> ?",
+    "DELETE FROM calculos_huella c USING usuarios u WHERE u.id = c.usuario_id AND u.correo <> $1",
   ],
   [
     "sesiones",
-    "DELETE s FROM sesiones s INNER JOIN usuarios u ON u.id = s.usuario_id WHERE u.correo <> ?",
+    "DELETE FROM sesiones s USING usuarios u WHERE u.id = s.usuario_id AND u.correo <> $1",
   ],
-  ["usuarios", "DELETE FROM usuarios WHERE correo <> ?"],
+  ["usuarios", "DELETE FROM usuarios WHERE correo <> $1"],
 ];
 
 /** Recuento de filas por tabla + tamano del esquema (tablas y columnas). */
 async function estado() {
   const filas = {};
   for (const tabla of TABLAS) {
-    const rows = await query(`SELECT COUNT(*) AS n FROM \`${tabla}\``);
+    const rows = await query(`SELECT COUNT(*) AS n FROM ${tabla}`);
     filas[tabla] = rows[0].n;
   }
   const esquema = await query(
-    "SELECT (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()) AS tablas, " +
-      "(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()) AS columnas"
+    "SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE') AS tablas, " +
+      "(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'public') AS columnas"
   );
   return { filas, tablas: esquema[0].tablas, columnas: esquema[0].columnas };
 }
@@ -132,14 +133,15 @@ Para ejecutar:  node scripts/limpiar-bd.js --confirmar`);
 
   const borradas = {};
   for (const [tabla, sql] of PASOS) {
-    const res = await query(sql, [ADMIN_CORREO]);
-    borradas[tabla] = res.affectedRows;
+    // pool.query devuelve el objeto Result (rowCount); query() solo devuelve filas.
+    const res = await pool.query(sql, [ADMIN_CORREO]);
+    borradas[tabla] = res.rowCount;
   }
   if (incluirCatalogo) {
-    borradas.factores_emision = (await query("DELETE FROM factores_emision"))
-      .affectedRows;
-    borradas.recomendaciones = (await query("DELETE FROM recomendaciones"))
-      .affectedRows;
+    borradas.factores_emision = (await pool.query("DELETE FROM factores_emision"))
+      .rowCount;
+    borradas.recomendaciones = (await pool.query("DELETE FROM recomendaciones"))
+      .rowCount;
   }
 
   const despues = await estado();
@@ -147,7 +149,7 @@ Para ejecutar:  node scripts/limpiar-bd.js --confirmar`);
 
   // Comprobaciones finales: administrador conservado y esquema intacto.
   const admin = await query(
-    "SELECT COUNT(*) AS n FROM usuarios WHERE correo = ? AND rol = 'admin'",
+    "SELECT COUNT(*) AS n FROM usuarios WHERE correo = $1 AND rol = 'admin'",
     [ADMIN_CORREO]
   );
   const esquemaIntacto =

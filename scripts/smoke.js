@@ -6,6 +6,12 @@ require("dotenv").config();
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 
+if (!process.env.ADMIN_PASSWORD) {
+  console.log(
+    "⚠️  ADMIN_PASSWORD no definido: las verificaciones de administrador fallarán.\n",
+  );
+}
+
 let aprobadas = 0;
 let fallidas = 0;
 
@@ -195,9 +201,11 @@ const sesion = (token) => ({ "x-sesion": token });
   const noAdmin = await json("PUT", `/api/factores/${factorElectricidad.id}`, { factor: 0.999 }, sesion(token2));
   verificar("usuario sin rol admin recibe 403", noAdmin.status === 403);
 
+  // La contraseña del administrador NUNCA se escribe en el repositorio:
+  // se toma de ADMIN_PASSWORD (variable de entorno / .env).
   const loginAdmin = await json("POST", "/api/auth/login", {
     correo: "admin@ecohuella.local",
-    password: process.env.ADMIN_PASSWORD || "admin123",
+    password: process.env.ADMIN_PASSWORD || "",
   });
   verificar("login del administrador responde 200", loginAdmin.status === 200, JSON.stringify(loginAdmin.datos));
   const tokenAdmin = loginAdmin.datos?.token;
