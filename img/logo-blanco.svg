@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo de EcoHuella">
+  <title>Logo de EcoHuella</title>
+  <path d="M48 16 C30 18 16 32 16 48 C32 46 46 32 48 16 Z" fill="#ffffff" />
+  <path d="M18 46 L46 18" fill="none" stroke="#064e3b" stroke-opacity="0.18" stroke-width="2.6" stroke-linecap="round" />
+</svg>

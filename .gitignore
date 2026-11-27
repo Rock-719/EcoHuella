@@ -1,0 +1,36 @@
+# ---------------------------------------------------------------
+# EcoHuella - archivos que NO deben subirse a GitHub
+# ---------------------------------------------------------------
+
+# Dependencias de Node (se regeneran con `npm install`)
+node_modules/
+
+# Variables de entorno: credenciales reales de MySQL y del administrador
+.env
+.env.local
+.env.*.local
+
+# Respaldos / volcados de la base de datos
+*.sql.gz
+*.dump
+dump*.sql
+database/backup/
+database/*.bak
+
+# Registros
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores / IDE
+.vscode/
+.idea/
+*.swp
+
+# Cobertura de pruebas
+coverage/

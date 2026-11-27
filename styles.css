@@ -1,0 +1,262 @@
+/**
+ * EcoHuella - Hoja de estilos propia sobre Bootstrap 5
+ * ----------------------------------------------------
+ * Mantiene la paleta de colores original de la aplicación (esmeralda)
+ * y define los componentes que Bootstrap no trae por defecto.
+ */
+
+:root {
+  --eco-900: #064e3b;
+  --eco-800: #065f46;
+  --eco-700: #047857;
+  --eco-600: #059669; /* color principal (emerald-600) */
+  --eco-500: #10b981; /* acento (emerald-500) */
+  --eco-400: #34d399;
+  --eco-100: #d1fae5;
+  --eco-50: #ecfdf5;
+  --fondo: #f1f5f9; /* slate-100 */
+  --texto: #1e293b; /* slate-800 */
+}
+
+body {
+  background-color: var(--fondo);
+  color: var(--texto);
+  font-family:
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  min-height: 100vh;
+}
+
+/* ------------------------------- Navbar ------------------------------- */
+.eco-navbar {
+  background: linear-gradient(90deg, var(--eco-800) 0%, var(--eco-600) 100%);
+}
+
+.eco-navbar .navbar-brand {
+  color: #fff;
+  letter-spacing: 0.4px;
+}
+
+/* La marca es un botón que vuelve a la pantalla de inicio */
+.eco-navbar button.navbar-brand {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.eco-navbar button.navbar-brand:hover,
+.eco-navbar button.navbar-brand:focus {
+  background: none;
+  color: #fff;
+  box-shadow: none;
+  outline: none;
+}
+
+/* -------------------------------- Botones ------------------------------ */
+.btn-eco {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--eco-600);
+  --bs-btn-border-color: var(--eco-600);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--eco-700);
+  --bs-btn-hover-border-color: var(--eco-700);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--eco-800);
+  --bs-btn-active-border-color: var(--eco-800);
+  --bs-btn-disabled-color: #fff;
+  --bs-btn-disabled-bg: var(--eco-400);
+  --bs-btn-disabled-border-color: var(--eco-400);
+  background-color: var(--eco-600);
+  border-color: var(--eco-600);
+}
+
+.btn-outline-eco {
+  --bs-btn-color: var(--eco-700);
+  --bs-btn-border-color: var(--eco-600);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--eco-600);
+  --bs-btn-hover-border-color: var(--eco-600);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--eco-700);
+  --bs-btn-active-border-color: var(--eco-700);
+  color: var(--eco-700);
+  border-color: var(--eco-600);
+}
+
+/* -------------------------- Navegación (tabs) -------------------------- */
+.nav-pills .nav-link {
+  color: var(--eco-800);
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.nav-pills .nav-link:hover {
+  color: var(--eco-700);
+  background-color: var(--eco-100);
+}
+
+.nav-pills .nav-link.active {
+  background-color: var(--eco-600);
+  color: #fff;
+}
+
+/* ------------------------------- Tarjetas ------------------------------ */
+.card {
+  border-radius: 0.9rem;
+  background-color: #fff;
+}
+
+.card-title,
+.card-body h1,
+.card-body h2,
+.card-body h3 {
+  color: var(--texto);
+}
+
+/* ------------------------------- Campos -------------------------------- */
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--eco-500);
+  box-shadow: 0 0 0 0.2rem rgba(16, 185, 129, 0.2);
+}
+
+.form-check-input:checked {
+  background-color: var(--eco-600);
+  border-color: var(--eco-600);
+}
+
+fieldset.border legend {
+  color: var(--eco-800);
+}
+
+/* ------------------------------ Resultados ----------------------------- */
+.text-eco {
+  color: var(--eco-600) !important;
+}
+
+.bg-eco {
+  background-color: var(--eco-600) !important;
+}
+
+.alert-success {
+  background-color: var(--eco-50);
+  border-color: var(--eco-100);
+  color: var(--eco-900);
+}
+
+.table-light {
+  --bs-table-bg-state: var(--eco-50);
+}
+
+/* ------------------------------ Gráficos ------------------------------- */
+.chart-box {
+  position: relative;
+  height: 16rem;
+  width: 100%;
+}
+
+/* ------------------------- Fila de transporte -------------------------- */
+.fila-transporte {
+  background-color: var(--eco-50);
+  border: 1px solid var(--eco-100);
+  border-radius: 0.6rem;
+  padding: 0.9rem;
+}
+
+/* --------------------------- Tablas auxiliares ------------------------- */
+.table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.85em;
+}
+
+/* ------------------------------ Utilidades ----------------------------- */
+.min-w-7rem {
+  min-width: 7rem;
+}
+
+/* ------------------------- Tema claro/oscuro --------------------------- */
+/* Se activa con data-bs-theme="dark" en <html> (js/tema.js). Bootstrap ya
+   cambia sus propios componentes (formularios, tablas, alertas, menús);
+   aquí se ajustan los elementos propios de EcoHuella. La barra superior
+   conserva la identidad esmeralda en ambos temas. */
+[data-bs-theme="dark"] {
+  --fondo: #0f172a; /* slate-900 */
+  --texto: #e2e8f0; /* slate-200 */
+}
+
+[data-bs-theme="dark"] body {
+  color-scheme: dark; /* barras de desplazamiento y campos nativos */
+}
+
+[data-bs-theme="dark"] .card {
+  background-color: #1e293b; /* slate-800 */
+}
+
+[data-bs-theme="dark"] .nav-pills .nav-link {
+  color: var(--eco-400);
+}
+
+[data-bs-theme="dark"] .nav-pills .nav-link:hover {
+  color: var(--eco-500);
+  background-color: #064e3b; /* eco-900 */
+}
+
+[data-bs-theme="dark"] .text-eco {
+  color: var(--eco-400) !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-eco {
+  color: var(--eco-400);
+  border-color: var(--eco-500);
+}
+
+[data-bs-theme="dark"] .alert-success {
+  background-color: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b9;
+}
+
+[data-bs-theme="dark"] .table-light {
+  --bs-table-bg-state: rgba(16, 185, 129, 0.08);
+}
+
+[data-bs-theme="dark"] .fila-transporte {
+  background-color: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+[data-bs-theme="dark"] fieldset.border legend {
+  color: var(--eco-400);
+}
+
+/* Botón de tema (🌙/☀️) en la barra superior */
+.btn-tema {
+  background-color: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  width: 2.3rem;
+  height: 2.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  transition: background-color 0.15s ease;
+}
+
+.btn-tema:hover,
+.btn-tema:focus {
+  background-color: rgba(255, 255, 255, 0.3);
+  outline: none;
+}

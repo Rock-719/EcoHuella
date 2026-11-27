@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EcoHuella - Calculadora de Huella de Carbono Personal</title>
+
+    <!-- Logo SVG de EcoHuella (favicon) -->
+    <link rel="icon" type="image/svg+xml" href="img/logo.svg" />
+    <!-- Bootstrap 5 -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <!-- Paleta de colores EcoHuella (esmeralda) -->
+    <link href="styles.css" rel="stylesheet" />
+    <!-- Tema claro/oscuro aplicado antes del primer pintado (sin destello) -->
+    <script src="js/tema.js"></script>
+  </head>
+
+  <body>
+    <!-- ============================== NAVBAR ============================== -->
+    <nav class="navbar navbar-expand-lg eco-navbar sticky-top shadow-sm">
+      <div class="container">
+        <a
+          class="navbar-brand d-flex align-items-center gap-2 fw-bold fs-4 text-white text-decoration-none"
+          href="index.html"
+        >
+          <img src="img/logo-blanco.svg" alt="" width="26" height="26" />
+          EcoHuella
+        </a>
+
+        <div class="d-flex align-items-center gap-2">
+          <!-- "Iniciar sesión"; si ya hay sesión, "Ir a la calculadora" (js/compartido.js) -->
+          <a
+            class="btn btn-sm btn-light fw-semibold"
+            id="btnAcceso"
+            href="login.html"
+          >
+            Iniciar sesión
+          </a>
+          <button
+            class="btn btn-sm btn-tema"
+            id="btnTema"
+            type="button"
+            title="Modo oscuro"
+            aria-label="Cambiar al modo oscuro"
+          >
+            🌙
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container py-4 py-md-5">
+      <!-- ===================== PANTALLA DE INICIO (INTRODUCCIÓN) ===================== -->
+      <section id="inicioSection">
+        <!-- Presentación -->
+        <div class="row align-items-center g-4 mb-4 mb-md-5">
+          <div class="col-lg-6">
+            <img
+              src="img/logo.svg"
+              alt="Logo de EcoHuella"
+              width="64"
+              height="64"
+              class="d-block mb-3"
+            />
+            <span class="badge text-bg-light border mb-3 d-inline-block"
+              >Proyecto de aula · MVP web</span
+            >
+            <h1 class="display-6 fw-bold mb-3">
+              Conoce la
+              <span class="text-eco">huella de carbono</span>
+              de tus hábitos diarios
+            </h1>
+            <p class="lead text-secondary mb-4">
+              EcoHuella transforma tu transporte, tu consumo de electricidad y
+              tu alimentación en una estimación clara en
+              <strong>kg CO₂e al mes</strong>: te dice cuánto produces, de dónde
+              viene y qué puedes hacer para reducirlo.
+            </p>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <a href="login.html?vista=registro" class="btn btn-eco btn-lg">
+                Calcular mi huella
+              </a>
+              <a href="login.html" class="btn btn-outline-eco btn-lg">
+                Ya tengo cuenta
+              </a>
+            </div>
+            <p class="small text-secondary mb-0">
+              Resultados en kg CO₂e/mes · Desglose y gráficos por categoría ·
+              Recomendaciones · Historial comparativo
+            </p>
+          </div>
+
+          <!-- Tarjeta de ejemplo -->
+          <div class="col-lg-6">
+            <div class="card shadow-sm border-0">
+              <div class="card-body p-4">
+                <div
+                  class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3"
+                >
+                  <h2 class="h6 mb-0">Así se vería tu resultado</h2>
+                  <span class="badge text-bg-light">RF08</span>
+                </div>
+                <div class="text-center mb-3">
+                  <span class="small text-uppercase text-secondary fw-bold"
+                    >Huella estimada total</span
+                  >
+                  <div class="display-6 fw-bold text-eco mt-1">
+                    251,43
+                    <span class="fs-6 text-secondary fw-normal"
+                      >kg CO₂e/mes</span
+                    >
+                  </div>
+                </div>
+                <div class="row text-center small g-2">
+                  <div class="col-4">
+                    <div class="fs-4">🚗</div>
+                    <div class="fw-semibold">51,19</div>
+                    <span class="text-secondary">Transporte</span>
+                  </div>
+                  <div class="col-4">
+                    <div class="fs-4">⚡</div>
+                    <div class="fw-semibold">30,24</div>
+                    <span class="text-secondary">Energía</span>
+                  </div>
+                  <div class="col-4">
+                    <div class="fs-4">🥗</div>
+                    <div class="fw-semibold">170,00</div>
+                    <span class="text-secondary">Alimentación</span>
+                  </div>
+                </div>
+                <div class="alert alert-success py-2 small mt-3 mb-0">
+                  🌱 Mayor impacto: <strong>Alimentación (67,61 %)</strong> →
+                  recomendaciones personalizadas
+                </div>
+              </div>
+            </div>
+            <p class="small text-secondary text-center mt-2 mb-0">
+              RN13: valores de ejemplo; los resultados son estimaciones, no
+              mediciones directas.
+            </p>
+          </div>
+        </div>
+
+        <!-- ¿Cómo funciona? -->
+        <div class="row g-4 mb-4 mb-md-5">
+          <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body p-4">
+                <span class="badge text-bg-light">Paso 1</span>
+                <h3 class="h6 mt-3">Registra tus hábitos</h3>
+                <p class="small text-secondary mb-0">
+                  Medio de transporte, distancia y frecuencia; consumo mensual
+                  de electricidad; tipo de dieta y frecuencia de carne.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body p-4">
+                <span class="badge text-bg-light">Paso 2</span>
+                <h3 class="h6 mt-3">Calcula tu huella</h3>
+                <p class="small text-secondary mb-0">
+                  El sistema aplica los factores de emisión vigentes y te
+                  entrega el total mensual, el desglose por categoría y la
+                  proyección anual.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body p-4">
+                <span class="badge text-bg-light">Paso 3</span>
+                <h3 class="h6 mt-3">Reduce y compara</h3>
+                <p class="small text-secondary mb-0">
+                  Recibe recomendaciones de tu categoría dominante y compara
+                  cálculos anteriores desde el historial.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ¿Qué incluye? -->
+        <h2 class="h5 border-bottom pb-2 mb-4">¿Qué incluye EcoHuella?</h2>
+        <div class="row g-4">
+          <div class="col-sm-6 col-lg-3">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body">
+                <div class="fs-3 mb-2">🚗</div>
+                <h3 class="h6">
+                  Transporte
+                  <span class="badge text-bg-light">RF01</span>
+                </h3>
+                <p class="small text-secondary mb-0">
+                  Siete medios de transporte con distancia, frecuencia,
+                  combustible y consumo propio cuando lo declares.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body">
+                <div class="fs-3 mb-2">⚡</div>
+                <h3 class="h6">
+                  Energía <span class="badge text-bg-light">RF02</span>
+                </h3>
+                <p class="small text-secondary mb-0">
+                  Consumo mensual en kWh con el factor de emisión vigente o con
+                  un factor personalizado.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body">
+                <div class="fs-3 mb-2">🥗</div>
+                <h3 class="h6">
+                  Alimentación
+                  <span class="badge text-bg-light">RF03</span>
+                </h3>
+                <p class="small text-secondary mb-0">
+                  Cinco categorías de dieta con frecuencia de carne y su
+                  multiplicador correspondiente.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="card h-100 border-0 shadow-sm">
+              <div class="card-body">
+                <div class="fs-3 mb-2">📊</div>
+                <h3 class="h6">
+                  Resultados
+                  <span class="badge text-bg-light">RF08</span>
+                </h3>
+                <p class="small text-secondary mb-0">
+                  Tabla de desglose, gráfico de categorías, recomendaciones e
+                  historial comparativo.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="text-center text-secondary small py-4">
+      EcoHuella · Proyecto de aula · MVP de aplicación web · Estimaciones en kg
+      CO₂e (RN13)
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/compartido.js"></script>
+  </body>
+</html>
